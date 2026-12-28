@@ -54,11 +54,13 @@ const empty: AppState = {
   settings: defaultSettings(),
 }
 
+const initialState = api.readInitialState()
+
 const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(empty)
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<AppState>(initialState ?? empty)
+  const [loading, setLoading] = useState(initialState === null)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -80,6 +82,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [apply])
 
   useEffect(() => {
+    if (initialState) return
     void refresh()
   }, [refresh])
 

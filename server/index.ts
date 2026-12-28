@@ -25,12 +25,12 @@ import {
   type PersistedStore,
 } from './store.ts'
 import {
-  asNumber,
   asString,
   parseCashInput,
   parseJobInput,
   parseMileageInput,
   parsePurchaseInput,
+  parseSettings,
   parseWorkerInput,
 } from './validate.ts'
 
@@ -463,41 +463,13 @@ app.get('/api/receipt-files/:id', async (req, res) => {
 })
 
 app.put('/api/settings', async (req, res) => {
-  const body = req.body as Record<string, unknown>
-  const businessName = asString(body.businessName)
-  const taxRate = asNumber(body.taxRate)
-  const mileageRate = asNumber(body.mileageRate)
-  const homeWeeklyBudget = asNumber(body.homeWeeklyBudget)
-  const homeMonthlyBudget = asNumber(body.homeMonthlyBudget)
-  const officeWeeklyBudget = asNumber(body.officeWeeklyBudget)
-  const officeMonthlyBudget = asNumber(body.officeMonthlyBudget)
-  if (!businessName) {
-    sendError(res, 400, 'Name is required.')
-    return
-  }
-  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 60) {
-    sendError(res, 400, 'Tax rate must be between 0 and 60.')
-    return
-  }
-  if (!Number.isFinite(mileageRate) || mileageRate < 0 || mileageRate > 5) {
-    sendError(res, 400, 'Mileage rate must be between 0 and 5.')
-    return
-  }
-  const budgets = [homeWeeklyBudget, homeMonthlyBudget, officeWeeklyBudget, officeMonthlyBudget]
-  if (budgets.some((value) => !Number.isFinite(value) || value < 0)) {
-    sendError(res, 400, 'Budgets must be zero or more.')
+  const parsed = parseSettings(req.body as Record<string, unknown>)
+  if (typeof parsed === 'string') {
+    sendError(res, 400, parsed)
     return
   }
   const store = await mutate(res, (current) => {
-    current.settings = {
-      businessName,
-      taxRate: Math.round(taxRate * 10) / 10,
-      mileageRate: Math.round(mileageRate * 1000) / 1000,
-      homeWeeklyBudget: Math.round(homeWeeklyBudget * 100) / 100,
-      homeMonthlyBudget: Math.round(homeMonthlyBudget * 100) / 100,
-      officeWeeklyBudget: Math.round(officeWeeklyBudget * 100) / 100,
-      officeMonthlyBudget: Math.round(officeMonthlyBudget * 100) / 100,
-    }
+    current.settings = parsed
   })
   if (store) res.json(publicState(store))
 })

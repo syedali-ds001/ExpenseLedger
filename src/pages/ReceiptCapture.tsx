@@ -5,6 +5,7 @@ import { detectReceipt, SAMPLE_RECEIPTS, suggestJobId } from '../../shared/detec
 import { PURCHASE_CATEGORIES, type PurchaseCategory, type Space } from '../../shared/types.ts'
 import { useAppState } from '../context/AppState.tsx'
 import { formatMoney, formatSignedMoney, todayIso } from '../lib/format.ts'
+import { publicUrl } from '../lib/publicUrl.ts'
 
 export function ReceiptCapturePage() {
   const state = useAppState()
@@ -79,7 +80,7 @@ export function ReceiptCapturePage() {
     setOverridden(false)
     setPlaceLocked(false)
     try {
-      const response = await fetch(sample.file)
+      const response = await fetch(publicUrl(sample.file))
       const blob = await response.blob()
       const nextFile = new File([blob], sample.file.split('/').pop() ?? 'receipt.svg', { type: 'image/svg+xml' })
       setFile(nextFile)

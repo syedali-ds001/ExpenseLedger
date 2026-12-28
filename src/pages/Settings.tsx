@@ -175,7 +175,11 @@ export function SettingsPage() {
                 type="button"
                 className="text-bad underline"
                 onClick={() => {
-                  if (window.confirm(`Remove ${worker.name}?`)) void state.removeWorker(worker.id)
+                  if (!window.confirm(`Remove ${worker.name}?`)) return
+                  setError(null)
+                  void state.removeWorker(worker.id).catch((err: unknown) => {
+                    setError(err instanceof Error ? err.message : 'Could not remove worker.')
+                  })
                 }}
               >
                 Delete
