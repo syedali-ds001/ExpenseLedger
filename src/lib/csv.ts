@@ -47,16 +47,18 @@ export function jobProfitExpenseRows(state: AppState): string[][] {
   }
 
   rows.push([])
-  rows.push(['Date', 'Job', 'Site Address', 'Type', 'Payee', 'Category', 'Amount', 'Notes'])
+  rows.push(['Date', 'Space', 'Job or Place', 'Site Address', 'Type', 'Payee', 'Category', 'Amount', 'Notes'])
 
   const jobsById = new Map(state.jobs.map((job) => [job.id, job]))
   const workersById = new Map(state.workers.map((worker) => [worker.id, worker]))
 
   for (const purchase of state.purchases) {
-    const job = jobsById.get(purchase.jobId)
+    const job = purchase.jobId ? jobsById.get(purchase.jobId) : undefined
+    const place = purchase.space === 'home' ? 'Home' : purchase.space === 'office' ? 'Office' : (job?.name ?? '')
     rows.push([
       purchase.date,
-      job?.name ?? '',
+      purchase.space,
+      place,
       job?.address ?? '',
       'Receipt',
       purchase.store,
@@ -71,11 +73,12 @@ export function jobProfitExpenseRows(state: AppState): string[][] {
     const worker = workersById.get(payment.workerId)
     rows.push([
       payment.date,
+      'project',
       job?.name ?? '',
       job?.address ?? '',
       worker?.kind === 'subcontractor' ? 'Subcontractor' : 'Cash / Labor',
       worker?.name ?? '',
-      'Labor',
+      'Labor / Salaries',
       payment.amount.toFixed(2),
       payment.notes,
     ])

@@ -4,8 +4,13 @@ import type {
   Job,
   MileageTrip,
   Purchase,
+  PurchaseCategory,
+  Settings,
+  Space,
+  SpaceFilter,
   Worker,
 } from './types.ts'
+import { PURCHASE_CATEGORIES } from './types.ts'
 
 export const IRS_1099_THRESHOLD = 600
 
@@ -45,7 +50,7 @@ export interface BusinessMoney {
 }
 
 export function jobPurchases(purchases: Purchase[], jobId: string): Purchase[] {
-  return purchases.filter((item) => item.jobId === jobId)
+  return purchases.filter((item) => item.space === 'project' && item.jobId === jobId)
 }
 
 export function jobCash(payments: CashPayment[], jobId: string): CashPayment[] {
@@ -104,7 +109,7 @@ export function getBusinessMoney(state: AppState): BusinessMoney {
   budgetLost = roundMoney(budgetLost)
 
   const receiptAndCashDeductions = roundMoney(
-    sumMoney(state.purchases.map((item) => item.amount)) +
+    sumMoney(state.purchases.filter((item) => item.space !== 'home').map((item) => item.amount)) +
       sumMoney(state.cashPayments.map((item) => item.amount)),
   )
   const mileageMiles = roundMoney(state.mileage.reduce((total, trip) => total + trip.miles, 0))
@@ -170,6 +175,112 @@ export function getSubcontractorTotals(state: AppState): SubcontractorTotal[] {
       }
     })
     .sort((a, b) => b.totalPaid - a.totalPaid)
+}
+
+export type PeriodKind = 'week' | 'month'
+
+export interface PeriodRange {
+  start: string
+  end: string
+  label: string
+}
+
+export interface SpendLine {
+  id: string
+  date: string
+  amount: number
+  category: PurchaseCategory
+  label: string
+  detail: string
+  space: Space
+  jobId: string | null
+}
+
+export interface CategoryTotal {
+  category: PurchaseCategory
+  amount: number
+}
+
+export interface SpacePeriod {
+  spent: number
+  budget: number
+  variance: number
+}
+
+export function toIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+export function periodRange(kind: PeriodKind, today = new Date()): PeriodRange {
+  const end = toIsoDate(today)
+  if (kind === 'month') {
+    const start = new Date(today.getFullYear(), today.getMonth(), 1)
+    return {
+      start: toIsoDate(start),
+      end,
+      label: today.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    }
+  }
+  const start = new Date(today)
+  const weekday = start.getDay()
+  const mondayOffset = weekday === 0 ? 6 : weekday - 1
+  start.setDate(start.getDate() - mondayOffset)
+  return { start: toIsoDate(start), end, label: 'This week' }
+}
+
+export function inPeriod(date: string, range: PeriodRange): boolean {
+  return date >= range.start && date <= range.end
+}
+
+export function spendLines(state: AppState): SpendLine[] {
+  const jobs = new Map(state.jobs.map((job) => [job.id, job.name]))
+  const workers = new Map(state.workers.map((worker) => [worker.id, worker.name]))
+  const purchases = state.purchases.map((item) => ({
+    id: item.id,
+    date: item.date,
+    amount: item.amount,
+    category: item.category,
+    label: item.store,
+    detail: item.space === 'project' ? (jobs.get(item.jobId ?? '') ?? 'Project') : item.space === 'home' ? 'Home' : 'Office',
+    space: item.space,
+    jobId: item.jobId,
+  }))
+  const cash = state.cashPayments.map((item) => ({
+    id: item.id,
+    date: item.date,
+    amount: item.amount,
+    category: 'Labor / Salaries' as const,
+    label: workers.get(item.workerId) ?? 'Crew',
+    detail: jobs.get(item.jobId) ?? 'Project',
+    space: 'project' as const,
+    jobId: item.jobId,
+  }))
+  return [...purchases, ...cash].sort((a, b) => b.date.localeCompare(a.date) || b.label.localeCompare(a.label))
+}
+
+export function linesForSpace(lines: SpendLine[], filter: SpaceFilter): SpendLine[] {
+  if (filter === 'all') return lines
+  if (filter === 'projects') return lines.filter((line) => line.space === 'project')
+  return lines.filter((line) => line.space === filter)
+}
+
+export function categoryTotals(lines: SpendLine[]): CategoryTotal[] {
+  return PURCHASE_CATEGORIES.map((category) => ({
+    category,
+    amount: sumMoney(lines.filter((line) => line.category === category).map((line) => line.amount)),
+  })).filter((row) => row.amount > 0)
+}
+
+export function budgetFor(settings: Settings, space: 'home' | 'office', kind: PeriodKind): number {
+  if (space === 'home') return kind === 'week' ? settings.homeWeeklyBudget : settings.homeMonthlyBudget
+  return kind === 'week' ? settings.officeWeeklyBudget : settings.officeMonthlyBudget
+}
+
+export function spacePeriod(lines: SpendLine[], budget: number): SpacePeriod {
+  const spent = sumMoney(lines.map((line) => line.amount))
+  return { spent, budget, variance: roundMoney(budget - spent) }
 }
 
 export function spendBarLayout(spend: number, contract: number): {

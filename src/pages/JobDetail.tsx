@@ -133,6 +133,7 @@ export function JobDetailPage() {
                     if (!next) return
                     void state.savePurchase(
                       {
+                        space: 'project',
                         jobId: purchase.jobId,
                         store: purchase.store,
                         date: purchase.date,

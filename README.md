@@ -1,15 +1,8 @@
-# Jobsite Ledger
+# LedgerSnap
 
-A mobile-first jobsite ledger for contractors. Capture receipts, log cash and sub payouts, track site mileage, and see whether each job is making money.
+A simple ledger for home spending, office costs, and contractor projects.
 
-## Fast flows
-
-- **Money** — jobs ranked worst-first, with net profit, budget saved or lost, and tax/mileage deductions
-- **Receipt** — photo or sample Home Depot scan, then tap a job and save
-- **Cash** — big numpad payout to crew or subcontractors, with 1099 totals
-- **Job profit** — contract-line spend bar, budget savings, and the full job ledger
-- **Tax** — CSV exports for profit/expenses, IRS mileage, and 1099 subs
-- **Setup** — jobs, workers, mileage rate, tax rate, demo reset, drive-notification replay
+Switch between **All**, **Projects**, **Home**, and **Office**. Scan a receipt and the category fills in from the store or note. Home and Office show weekly and monthly spending against a budget. Projects keep the contract line, profit, mileage, and 1099 exports.
 
 ## Run locally
 
@@ -18,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The app runs on [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on port 3001.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on port 3001.
 
 ## Production
 
@@ -27,4 +20,4 @@ npm run build
 npm start
 ```
 
-`npm start` serves the built app and API on port 3000, or `PORT` if set. Data lives in `data/store.json`, with receipt images in `data/receipts/`.
+`npm start` serves the app and API on port 3000, or `PORT` if set. Data is stored in `data/store.json`.

@@ -1,6 +1,8 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { SPACE_FILTERS, type SpaceFilter } from '../../shared/types.ts'
 import { useAppState } from '../context/AppState.tsx'
 import { DriveBanner } from './DriveBanner.tsx'
+import { SpaceSwitcher } from './SpaceSwitcher.tsx'
 
 const links = [
   { to: '/', label: 'Money' },
@@ -12,13 +14,17 @@ const links = [
 export function Layout() {
   const { settings, toast, loading, error, refresh } = useAppState()
   const location = useLocation()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
   const onHome = location.pathname === '/'
+  const raw = params.get('space')
+  const space: SpaceFilter = SPACE_FILTERS.includes(raw as SpaceFilter) ? (raw as SpaceFilter) : 'all'
 
   return (
     <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[220px_1fr]">
       <aside className="hidden border-r border-rule bg-sheet lg:flex lg:flex-col">
         <div className="border-b border-rule px-5 py-5">
-          <p className="money text-3xl leading-none">JOBSITE LEDGER</p>
+          <p className="money text-3xl leading-none">LEDGERSNAP</p>
           <p className="mt-2 text-sm text-muted">{settings.businessName}</p>
         </div>
         <nav className="flex flex-1 flex-col">
@@ -42,7 +48,7 @@ export function Layout() {
             to="/receipt"
             className="flex min-h-12 items-center justify-center bg-safety font-bold uppercase tracking-wide text-white"
           >
-            Receipt
+            Scan Receipt
           </NavLink>
         </div>
       </aside>
@@ -51,15 +57,25 @@ export function Layout() {
         <header className="border-b border-rule bg-sheet px-4 py-3 lg:px-8">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="money text-3xl leading-none lg:hidden">JOBSITE LEDGER</p>
+              <p className="money text-3xl leading-none lg:hidden">LEDGERSNAP</p>
               <p className="text-sm text-muted">{settings.businessName}</p>
             </div>
             <NavLink
               to="/receipt"
               className="inline-flex min-h-11 items-center bg-safety px-3 text-sm font-bold uppercase tracking-wide text-white lg:hidden"
             >
-              Receipt
+              Scan Receipt
             </NavLink>
+          </div>
+          <div className="mt-3">
+            <SpaceSwitcher
+              value={space}
+              onChange={(next) => {
+                const updated = new URLSearchParams(params)
+                updated.set('space', next)
+                navigate({ pathname: '/', search: updated.toString() })
+              }}
+            />
           </div>
         </header>
 
@@ -87,7 +103,7 @@ export function Layout() {
             to="/receipt"
             className="flex min-h-14 items-center justify-center bg-safety text-xs font-bold uppercase tracking-wide text-white"
           >
-            Receipt
+            Scan
           </NavLink>
           <Tab to="/tax" label="Tax" />
           <Tab to="/settings" label="Setup" />

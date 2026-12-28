@@ -1,11 +1,13 @@
 import {
   PURCHASE_CATEGORIES,
+  SPACES,
   WORKER_KINDS,
   type CashPaymentInput,
   type JobInput,
   type MileageInput,
   type PurchaseCategory,
   type PurchaseInput,
+  type Space,
   type WorkerInput,
   type WorkerKind,
 } from '../shared/types.ts'
@@ -52,6 +54,7 @@ export function parseWorkerInput(body: Record<string, unknown>): WorkerInput | s
 }
 
 export function parsePurchaseInput(body: Record<string, unknown>): PurchaseInput | string {
+  const space = (asString(body.space) || 'project') as Space
   const jobId = asString(body.jobId)
   const store = asString(body.store)
   const date = asString(body.date)
@@ -59,13 +62,22 @@ export function parsePurchaseInput(body: Record<string, unknown>): PurchaseInput
   const category = asString(body.category) as PurchaseCategory
   const notes = asString(body.notes)
 
-  if (!jobId) return 'Pick a job for this receipt.'
+  if (!SPACES.includes(space)) return 'Choose Home, Office, or a project.'
+  if (space === 'project' && !jobId) return 'Pick a project for this receipt.'
   if (!store) return 'Store is required.'
   if (!date) return 'Date is required.'
   if (!Number.isFinite(amount) || amount <= 0) return 'Enter an amount greater than zero.'
   if (!PURCHASE_CATEGORIES.includes(category)) return 'Choose a valid category.'
 
-  return { jobId, store, date, amount: round2(amount), category, notes }
+  return {
+    space,
+    jobId: space === 'project' ? jobId : null,
+    store,
+    date,
+    amount: round2(amount),
+    category,
+    notes,
+  }
 }
 
 export function parseCashInput(body: Record<string, unknown>): CashPaymentInput | string {

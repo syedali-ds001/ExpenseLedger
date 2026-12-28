@@ -11,6 +11,10 @@ export function SettingsPage() {
   const [businessName, setBusinessName] = useState(state.settings.businessName)
   const [taxRate, setTaxRate] = useState(String(state.settings.taxRate))
   const [mileageRate, setMileageRate] = useState(String(state.settings.mileageRate))
+  const [homeWeeklyBudget, setHomeWeeklyBudget] = useState(String(state.settings.homeWeeklyBudget))
+  const [homeMonthlyBudget, setHomeMonthlyBudget] = useState(String(state.settings.homeMonthlyBudget))
+  const [officeWeeklyBudget, setOfficeWeeklyBudget] = useState(String(state.settings.officeWeeklyBudget))
+  const [officeMonthlyBudget, setOfficeMonthlyBudget] = useState(String(state.settings.officeMonthlyBudget))
   const [jobDraft, setJobDraft] = useState<Job | null>(null)
   const [workerDraft, setWorkerDraft] = useState<Worker | null>(null)
   const [jobName, setJobName] = useState('')
@@ -25,6 +29,10 @@ export function SettingsPage() {
     setBusinessName(state.settings.businessName)
     setTaxRate(String(state.settings.taxRate))
     setMileageRate(state.settings.mileageRate.toFixed(2))
+    setHomeWeeklyBudget(String(state.settings.homeWeeklyBudget))
+    setHomeMonthlyBudget(String(state.settings.homeMonthlyBudget))
+    setOfficeWeeklyBudget(String(state.settings.officeWeeklyBudget))
+    setOfficeMonthlyBudget(String(state.settings.officeMonthlyBudget))
   }, [state.settings])
 
   async function saveRates(event: FormEvent) {
@@ -35,6 +43,10 @@ export function SettingsPage() {
         businessName,
         taxRate: Number(taxRate),
         mileageRate: Number(mileageRate),
+        homeWeeklyBudget: Number(homeWeeklyBudget),
+        homeMonthlyBudget: Number(homeMonthlyBudget),
+        officeWeeklyBudget: Number(officeWeeklyBudget),
+        officeMonthlyBudget: Number(officeMonthlyBudget),
       })
       state.showToast('Settings saved.')
     } catch (err) {
@@ -83,13 +95,17 @@ export function SettingsPage() {
   return (
     <div>
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Setup</p>
-      <h1 className="mt-1 text-2xl font-bold">Jobs, crew, rates</h1>
+        <h1 className="mt-1 text-2xl font-bold">Name, budgets, and projects</h1>
 
       <form className="mt-4 space-y-3 border-b border-rule pb-5" onSubmit={(event) => void saveRates(event)}>
-        <Field label="Business name" value={businessName} onChange={setBusinessName} />
+        <Field label="Your name" value={businessName} onChange={setBusinessName} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tax rate %" value={taxRate} onChange={setTaxRate} />
           <Field label="Mileage rate $/mi" value={mileageRate} onChange={setMileageRate} />
+          <Field label="Home weekly budget" value={homeWeeklyBudget} onChange={setHomeWeeklyBudget} />
+          <Field label="Home monthly budget" value={homeMonthlyBudget} onChange={setHomeMonthlyBudget} />
+          <Field label="Office weekly budget" value={officeWeeklyBudget} onChange={setOfficeWeeklyBudget} />
+          <Field label="Office monthly budget" value={officeMonthlyBudget} onChange={setOfficeMonthlyBudget} />
         </div>
         <button type="submit" className="min-h-11 border border-ink px-4 font-bold">
           Save rates
@@ -97,7 +113,7 @@ export function SettingsPage() {
       </form>
 
       <section className="border-b border-rule py-5">
-        <h2 className="text-sm font-bold uppercase tracking-wide">Jobs</h2>
+        <h2 className="text-sm font-bold uppercase tracking-wide">Projects</h2>
         {state.jobs.map((job) => (
           <div key={job.id} className="flex items-start justify-between gap-3 border-b border-rule py-3">
             <div>

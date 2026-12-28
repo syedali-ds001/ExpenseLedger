@@ -16,6 +16,7 @@ import type {
   Settings,
   WorkerInput,
 } from '../../shared/types.ts'
+import { defaultSettings } from '../../shared/types.ts'
 import * as api from '../api.ts'
 
 interface AppContextValue extends AppState {
@@ -50,7 +51,7 @@ const empty: AppState = {
   purchases: [],
   cashPayments: [],
   mileage: [],
-  settings: { businessName: 'Northline Field Co.', taxRate: 25, mileageRate: 0.7 },
+  settings: defaultSettings(),
 }
 
 const AppContext = createContext<AppContextValue | null>(null)

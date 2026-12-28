@@ -228,8 +228,8 @@ app.post('/api/purchases', upload.single('receipt'), async (req, res) => {
     return
   }
   const existing = await readStore()
-  if (!existing.jobs.some((job) => job.id === parsed.jobId)) {
-    sendError(res, 400, 'That job no longer exists.')
+  if (parsed.space === 'project' && !existing.jobs.some((job) => job.id === parsed.jobId)) {
+    sendError(res, 400, 'That project no longer exists.')
     return
   }
   const store = await mutate(res, async (current) => {
@@ -237,6 +237,7 @@ app.post('/api/purchases', upload.single('receipt'), async (req, res) => {
     const receiptFileId = await attachReceipt(current, req.file)
     const purchase: Purchase = {
       id: uuidv4(),
+      space: parsed.space,
       jobId: parsed.jobId,
       store: parsed.store,
       date: parsed.date,
@@ -263,8 +264,8 @@ app.put('/api/purchases/:id', upload.single('receipt'), async (req, res) => {
     sendError(res, 404, 'Receipt not found.')
     return
   }
-  if (!existing.jobs.some((job) => job.id === parsed.jobId)) {
-    sendError(res, 400, 'That job no longer exists.')
+  if (parsed.space === 'project' && !existing.jobs.some((job) => job.id === parsed.jobId)) {
+    sendError(res, 400, 'That project no longer exists.')
     return
   }
   const removeReceipt = asString((req.body as Record<string, unknown>).removeReceipt) === 'true'
@@ -278,6 +279,7 @@ app.put('/api/purchases/:id', upload.single('receipt'), async (req, res) => {
     if (req.file) {
       purchase.receiptFileId = await attachReceipt(current, req.file)
     }
+    purchase.space = parsed.space
     purchase.jobId = parsed.jobId
     purchase.store = parsed.store
     purchase.date = parsed.date
@@ -461,11 +463,16 @@ app.get('/api/receipt-files/:id', async (req, res) => {
 })
 
 app.put('/api/settings', async (req, res) => {
-  const businessName = asString((req.body as Record<string, unknown>).businessName)
-  const taxRate = asNumber((req.body as Record<string, unknown>).taxRate)
-  const mileageRate = asNumber((req.body as Record<string, unknown>).mileageRate)
+  const body = req.body as Record<string, unknown>
+  const businessName = asString(body.businessName)
+  const taxRate = asNumber(body.taxRate)
+  const mileageRate = asNumber(body.mileageRate)
+  const homeWeeklyBudget = asNumber(body.homeWeeklyBudget)
+  const homeMonthlyBudget = asNumber(body.homeMonthlyBudget)
+  const officeWeeklyBudget = asNumber(body.officeWeeklyBudget)
+  const officeMonthlyBudget = asNumber(body.officeMonthlyBudget)
   if (!businessName) {
-    sendError(res, 400, 'Business name is required.')
+    sendError(res, 400, 'Name is required.')
     return
   }
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 60) {
@@ -476,11 +483,20 @@ app.put('/api/settings', async (req, res) => {
     sendError(res, 400, 'Mileage rate must be between 0 and 5.')
     return
   }
+  const budgets = [homeWeeklyBudget, homeMonthlyBudget, officeWeeklyBudget, officeMonthlyBudget]
+  if (budgets.some((value) => !Number.isFinite(value) || value < 0)) {
+    sendError(res, 400, 'Budgets must be zero or more.')
+    return
+  }
   const store = await mutate(res, (current) => {
     current.settings = {
       businessName,
       taxRate: Math.round(taxRate * 10) / 10,
       mileageRate: Math.round(mileageRate * 1000) / 1000,
+      homeWeeklyBudget: Math.round(homeWeeklyBudget * 100) / 100,
+      homeMonthlyBudget: Math.round(homeMonthlyBudget * 100) / 100,
+      officeWeeklyBudget: Math.round(officeWeeklyBudget * 100) / 100,
+      officeMonthlyBudget: Math.round(officeMonthlyBudget * 100) / 100,
     }
   })
   if (store) res.json(publicState(store))

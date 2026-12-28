@@ -74,7 +74,8 @@ function purchaseForm(
   removeReceipt?: boolean,
 ): FormData {
   const form = new FormData()
-  form.set('jobId', input.jobId)
+  form.set('space', input.space)
+  form.set('jobId', input.jobId ?? '')
   form.set('store', input.store)
   form.set('date', input.date)
   form.set('amount', String(input.amount))

@@ -1,33 +1,55 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getJobMoney } from '../../shared/calc.ts'
-import { PURCHASE_CATEGORIES, type PurchaseCategory } from '../../shared/types.ts'
+import { detectReceipt, SAMPLE_RECEIPTS, suggestJobId } from '../../shared/detect.ts'
+import { PURCHASE_CATEGORIES, type PurchaseCategory, type Space } from '../../shared/types.ts'
 import { useAppState } from '../context/AppState.tsx'
 import { formatMoney, formatSignedMoney, todayIso } from '../lib/format.ts'
-
-const SAMPLE_AMOUNT = 186.42
 
 export function ReceiptCapturePage() {
   const state = useAppState()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const presetJob = params.get('job') ?? ''
+  const presetSpace = params.get('space')
 
   const [store, setStore] = useState('')
   const [date, setDate] = useState(todayIso())
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState<PurchaseCategory>('Materials')
-  const [jobId, setJobId] = useState(presetJob)
   const [notes, setNotes] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [category, setCategory] = useState<PurchaseCategory>('Materials')
+  const [space, setSpace] = useState<Space>(presetSpace === 'home' || presetSpace === 'office' ? presetSpace : 'project')
+  const [jobId, setJobId] = useState(presetJob)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [scanning, setScanning] = useState(false)
+  const [autoCategory, setAutoCategory] = useState<PurchaseCategory | null>(null)
+  const [autoReason, setAutoReason] = useState('')
+  const [overridden, setOverridden] = useState(false)
+  const [placeLocked, setPlaceLocked] = useState(Boolean(presetJob))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const detectionText = `${store} ${notes} ${fileName}`
+
   useEffect(() => {
-    if (presetJob) setJobId(presetJob)
-  }, [presetJob])
+    const found = detectReceipt(detectionText)
+    if (!found) {
+      setAutoCategory(null)
+      setAutoReason('')
+      return
+    }
+    setAutoCategory(found.category)
+    setAutoReason(found.reason)
+    if (!overridden) setCategory(found.category)
+    if (!placeLocked) {
+      setSpace(found.space)
+      if (found.space === 'project') {
+        const suggested = suggestJobId(detectionText, state.jobs)
+        if (suggested) setJobId(suggested)
+      }
+    }
+  }, [detectionText, overridden, placeLocked, state.jobs])
 
   useEffect(() => {
     if (!file) return
@@ -39,39 +61,42 @@ export function ReceiptCapturePage() {
   const selectedJob = state.jobs.find((job) => job.id === jobId)
   const parsedAmount = Number(amount)
   const previewProfit = useMemo(() => {
-    if (!selectedJob || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return null
+    if (space !== 'project' || !selectedJob || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return null
     const current = getJobMoney(selectedJob, state)
     const nextSpend = current.actualSpend + parsedAmount
-    return {
-      spend: nextSpend,
-      profit: selectedJob.contractPrice - nextSpend,
-    }
-  }, [selectedJob, parsedAmount, state])
+    return { spend: nextSpend, profit: selectedJob.contractPrice - nextSpend }
+  }, [space, selectedJob, parsedAmount, state])
 
-  async function scanSample() {
-    setScanning(true)
+  function applyCategory(next: PurchaseCategory) {
+    setCategory(next)
+    setOverridden(next !== autoCategory)
+  }
+
+  async function loadSample(sampleId: string) {
+    const sample = SAMPLE_RECEIPTS.find((item) => item.id === sampleId)
+    if (!sample) return
     setError(null)
+    setOverridden(false)
+    setPlaceLocked(false)
     try {
-      const response = await fetch('/sample-home-depot-receipt.svg')
+      const response = await fetch(sample.file)
       const blob = await response.blob()
-      const sample = new File([blob], 'home-depot-receipt.svg', { type: 'image/svg+xml' })
-      setFile(sample)
-      setStore('Home Depot')
+      const nextFile = new File([blob], sample.file.split('/').pop() ?? 'receipt.svg', { type: 'image/svg+xml' })
+      setFile(nextFile)
+      setFileName(nextFile.name)
+      setStore(sample.store)
+      setNotes(sample.notes)
+      setAmount(String(sample.amount))
       setDate(todayIso())
-      setAmount(String(SAMPLE_AMOUNT))
-      setCategory('Materials')
-      setNotes('Sample scan: lumber, screws, adhesive, trim.')
     } catch {
-      setError('Could not load the sample receipt.')
-    } finally {
-      setScanning(false)
+      setError('Could not load that sample receipt.')
     }
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!jobId) {
-      setError('Tap a job before saving.')
+    if (space === 'project' && !jobId) {
+      setError('Tap a project, or choose Home or Office.')
       return
     }
     setSaving(true)
@@ -79,7 +104,8 @@ export function ReceiptCapturePage() {
     try {
       await state.savePurchase(
         {
-          jobId,
+          space,
+          jobId: space === 'project' ? jobId : null,
           store,
           date,
           amount: parsedAmount,
@@ -88,9 +114,10 @@ export function ReceiptCapturePage() {
         },
         file,
       )
-      const job = state.jobs.find((item) => item.id === jobId)
-      state.showToast(`Saved to ${job?.name ?? 'job'}. Profit and spend bar updated.`)
-      navigate(job ? `/jobs/${job.id}` : '/')
+      const place = space === 'project' ? (selectedJob?.name ?? 'project') : space === 'home' ? 'Home' : 'Office'
+      state.showToast(`Saved to ${place}. Totals updated.`)
+      if (space === 'project' && jobId) navigate(`/jobs/${jobId}`)
+      else navigate(`/?space=${space}&period=week`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save receipt.')
     } finally {
@@ -100,46 +127,67 @@ export function ReceiptCapturePage() {
 
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">3-second capture</p>
-      <h1 className="mt-1 text-2xl font-bold">Receipt</h1>
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Scan a receipt</p>
+      <h1 className="mt-1 text-2xl font-bold">What did you buy?</h1>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <label className="flex min-h-14 cursor-pointer items-center justify-center border border-ink bg-sheet px-3 text-center font-bold">
-          Upload / take photo
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(event) => {
-              const next = event.target.files?.[0] ?? null
-              setFile(next)
-              if (next && !date) setDate(todayIso())
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="min-h-14 border border-ink bg-sheet px-3 font-bold"
-          onClick={() => void scanSample()}
-        >
-          {scanning ? 'Scanning…' : 'Scan Sample Home Depot Receipt'}
-        </button>
+      <label className="mt-4 flex min-h-14 cursor-pointer items-center justify-center bg-safety px-3 text-center font-bold text-white">
+        Upload or take a photo
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(event) => {
+            const next = event.target.files?.[0] ?? null
+            setFile(next)
+            setFileName(next?.name ?? '')
+            setOverridden(false)
+          }}
+        />
+      </label>
+
+      <p className="mt-4 text-xs font-bold uppercase tracking-wide text-muted">Or try a sample</p>
+      <div className="mt-2 grid gap-2">
+        {SAMPLE_RECEIPTS.map((sample) => (
+          <button
+            key={sample.id}
+            type="button"
+            className="min-h-11 border border-ink bg-sheet px-3 text-left text-sm font-bold"
+            onClick={() => void loadSample(sample.id)}
+          >
+            {sample.title}
+          </button>
+        ))}
       </div>
 
       {preview ? (
-        <img src={preview} alt="Receipt preview" className="mt-4 max-h-56 w-full border border-rule object-contain bg-sheet" />
+        <img src={preview} alt="Receipt preview" className="mt-4 max-h-56 w-full border border-rule bg-sheet object-contain" />
       ) : null}
 
       <form className="mt-4 space-y-3" onSubmit={onSubmit}>
         <label className="block">
-          <span className="text-xs font-bold uppercase tracking-wide text-muted">Store</span>
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Store or a short note</span>
           <input
             className="mt-1 min-h-12 w-full border border-rule bg-sheet px-3"
             value={store}
-            onChange={(event) => setStore(event.target.value)}
-            placeholder="Home Depot"
+            onChange={(event) => {
+              setStore(event.target.value)
+              setOverridden(false)
+            }}
+            placeholder="Costco, Shell, Home Depot…"
             required
+          />
+        </label>
+        <label className="block">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">What was it?</span>
+          <input
+            className="mt-1 min-h-12 w-full border border-rule bg-sheet px-3"
+            value={notes}
+            onChange={(event) => {
+              setNotes(event.target.value)
+              setOverridden(false)
+            }}
+            placeholder="Groceries, fuel, lumber, office supplies"
           />
         </label>
         <div className="grid grid-cols-2 gap-3">
@@ -165,59 +213,80 @@ export function ReceiptCapturePage() {
             />
           </label>
         </div>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">Category</p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {PURCHASE_CATEGORIES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setCategory(item)}
-                className={`min-h-11 border px-2 text-sm font-bold ${
-                  category === item ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
+
+        {autoCategory ? (
+          <p className="border border-ink bg-sheet px-3 py-2 text-sm font-bold">
+            {overridden ? `You picked: ${category}` : `Auto-detected: ${autoCategory}`}
+            <span className="mt-0.5 block text-xs font-medium text-muted">{autoReason}</span>
+          </p>
+        ) : (
+          <p className="text-sm text-muted">Type a store or note and the category fills in.</p>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          {PURCHASE_CATEGORIES.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => applyCategory(item)}
+              className={`min-h-11 border px-2 text-sm font-bold ${
+                category === item ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'
+              }`}
+            >
+              {item}
+            </button>
+          ))}
         </div>
+
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">Job</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-muted">Put it on</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPlaceLocked(true)
+                setSpace('home')
+              }}
+              className={`min-h-12 border font-bold ${space === 'home' ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'}`}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPlaceLocked(true)
+                setSpace('office')
+              }}
+              className={`min-h-12 border font-bold ${space === 'office' ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'}`}
+            >
+              Office
+            </button>
+          </div>
           <div className="mt-2 grid gap-2">
             {state.jobs.map((job) => (
               <button
                 key={job.id}
                 type="button"
-                onClick={() => setJobId(job.id)}
+                onClick={() => {
+                  setPlaceLocked(true)
+                  setSpace('project')
+                  setJobId(job.id)
+                }}
                 className={`min-h-12 border px-3 text-left font-bold ${
-                  jobId === job.id ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'
+                  space === 'project' && jobId === job.id ? 'border-ink bg-ink text-white' : 'border-rule bg-sheet'
                 }`}
               >
                 {job.name}
-                <span className={`mt-0.5 block text-sm font-medium ${jobId === job.id ? 'text-white/80' : 'text-muted'}`}>
-                  {job.address}
-                </span>
               </button>
             ))}
           </div>
         </div>
-        <label className="block">
-          <span className="text-xs font-bold uppercase tracking-wide text-muted">Notes</span>
-          <input
-            className="mt-1 min-h-12 w-full border border-rule bg-sheet px-3"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
 
         {previewProfit && selectedJob ? (
-          <div className="border border-rule bg-sheet p-3">
-            <p className="text-sm font-semibold">After this receipt on {selectedJob.name}</p>
-            <p className="money mt-1 text-3xl">
-              Spend {formatMoney(previewProfit.spend)} · Profit {formatSignedMoney(previewProfit.profit)}
-            </p>
-          </div>
+          <p className="border border-rule bg-sheet p-3 text-sm font-semibold">
+            {selectedJob.name} after this: spend {formatMoney(previewProfit.spend)} · profit{' '}
+            <span className="money text-2xl">{formatSignedMoney(previewProfit.profit)}</span>
+          </p>
         ) : null}
 
         {error ? <p className="font-semibold text-bad">{error}</p> : null}
